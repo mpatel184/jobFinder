@@ -2,7 +2,7 @@ name: Job check
 
 on:
   schedule:
-    - cron: "0 */2 * * *"      # every 2 hours (UTC)
+    - cron: "0 */3 * * *"      # every 3 hours (UTC)
   workflow_dispatch:            # manual "Run workflow" button
 
 permissions:
@@ -41,4 +41,16 @@ jobs:
           git config user.name "job-alert-bot"
           git config user.email "job-alert-bot@users.noreply.github.com"
           git add data/jobs.db
-          git diff --staged --quiet || (git commit -m "Update seen jobs" && git push)
+          if git diff --staged --quiet; then
+            echo "No database changes"
+            exit 0
+          fi
+          git commit -m "Update seen jobs"
+          for i in 1 2 3; do
+            if git pull --rebase -X theirs origin main && git push; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Could not push after 3 tries"
+          exit 1
