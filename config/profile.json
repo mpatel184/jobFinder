@@ -1,0 +1,78 @@
+{
+    "level": "Entry-level: B.Tech CSE (April 2026), about 1 year of experience (internship from July 2025, full-time since May 2026)",
+    "experience_years": 1,
+    "current_role": "Solution Developer working on data warehousing and ETL pipelines",
+    "target_roles": [
+        "Data Engineer",
+        "ETL / Data Warehouse Engineer",
+        "Backend Engineer (Python)",
+        "Applied AI / LLM Engineer",
+        "Software Engineer"
+    ],
+    "core_skills": {
+        "languages": [
+            "Python",
+            "SQL",
+            "TypeScript",
+            "JavaScript",
+            "C++",
+            "Java"
+        ],
+        "backend": [
+            "FastAPI",
+            "Flask",
+            "Celery",
+            "SQLAlchemy",
+            "Alembic",
+            "Pydantic",
+            "REST APIs",
+            "WebSockets"
+        ],
+        "data": [
+            "ETL pipelines",
+            "data warehousing",
+            "SQL Server",
+            "PostgreSQL",
+            "MySQL",
+            "Redis",
+            "dbt",
+            "Airflow",
+            "Databricks",
+            "Kafka"
+        ],
+        "ai": [
+            "RAG",
+            "LangChain",
+            "LangGraph",
+            "ChromaDB",
+            "embeddings",
+            "Gemini API",
+            "LLM applications",
+            "agents"
+        ],
+        "frontend": [
+            "React",
+            "Next.js",
+            "Vue.js",
+            "Tailwind CSS"
+        ],
+        "devops": [
+            "Docker",
+            "Docker Compose",
+            "Git",
+            "GitLab",
+            "Linux"
+        ]
+    },
+    "experience_highlights": [
+        "Builds and maintains end-to-end ETL pipelines in Python and SQL Server, with data quality checks and monitoring",
+        "Built features end-to-end in a live warehouse management SaaS product (credit notes, inventory, billing, reporting)",
+        "Built an async RAG platform: FastAPI, Celery, Redis, ChromaDB, PostgreSQL, Docker",
+        "Built LangGraph agent workflows and an LLM provider abstraction layer"
+    ],
+    "preferences": {
+        "companies": "AI-native and startup-stage product companies; values technical ownership and end-to-end responsibility",
+        "locations": "Pune, or remote within India; not roles restricted to other countries",
+        "avoid": "non-engineering roles; roles requiring 4+ years of experience"
+    }
+}

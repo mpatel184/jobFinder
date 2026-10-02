@@ -1,0 +1,63 @@
+title_include:
+  - software
+  - backend
+  - back end
+  - full stack
+  - fullstack
+  - sde
+  - data
+  - etl
+  - ai
+  - ml
+  - machine learning
+  - llm
+  - python
+  - platform
+  - developer
+  - engineer
+  - devops
+  - sre
+
+title_exclude:
+  - sales
+  - marketing
+  - account
+  - legal
+  - counsel
+  - finance
+  - people
+  - hr
+  - recruiter
+  - recruiting
+  - business development
+  - customer success
+  - support
+  - operations
+  - senior
+  - sr
+  - staff
+  - principal
+  - lead
+  - head
+  - director
+  - manager
+  - architect
+  - vp
+  - iii
+  - iv
+
+locations:
+  - india
+  - bengaluru
+  - bangalore
+  - pune
+  - mumbai
+  - hyderabad
+  - gurgaon
+  - gurugram
+  - noida
+  - delhi
+  - chennai
+  - remote
+
+max_years_required: 2

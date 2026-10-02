@@ -1,0 +1,37 @@
+import os
+import smtplib
+import socket
+from email.message import EmailMessage
+
+
+def send_digest(jobs):
+    n = len(jobs)
+    subject = f"[{n} new job match{'es' if n != 1 else ''}] {jobs[0].title} @ {jobs[0].company}"
+    if n > 1:
+        subject += f" +{n - 1} more"
+
+    blocks = []
+    for j in jobs:
+        head = f"[{j.score}/100] " if j.score is not None else ""
+        lines = [f"{head}{j.title}", f"{j.company} | {j.location or 'location n/a'}"]
+        if j.reason:
+            lines.append(f"Why: {j.reason}")
+        if j.gaps:
+            lines.append(f"Gap: {j.gaps}")
+        lines.append(j.url)
+        blocks.append("\n".join(lines))
+
+    sender = os.environ["EMAIL_FROM"]
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = os.environ.get("EMAIL_TO", sender)
+    msg["Subject"] = subject
+    msg.set_content("\n\n".join(blocks))
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as s:
+            s.login(sender, os.environ["EMAIL_APP_PASSWORD"])
+            s.send_message(msg)
+    except (socket.gaierror, OSError) as exc:
+        raise RuntimeError(
+            f"SMTP network error (no internet?): {exc}"
+        ) from exc

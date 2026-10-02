@@ -1,0 +1,32 @@
+companies:
+  - name: Razorpay
+    ats: greenhouse
+    board: razorpaysoftwareprivatelimited
+  - name: Atlan
+    ats: ashby
+    board: atlan
+  - name: Meesho
+    ats: lever
+    board: meesho
+  - name: Zeta
+    ats: lever
+    board: zeta
+  - name: BrowserStack
+    ats: workday
+    host: browserstack.wd3.myworkdayjobs.com
+    tenant: browserstack
+    site: External
+  - name: MoEngage
+    ats: trakstar
+    url: https://moengage.hire.trakstar.com/
+  - name: Whatfix
+    ats: trakstar
+    url: https://whatfix101.hire.trakstar.com/
+  - name: Postman
+    ats: workday
+    host: postman.wd108.myworkdayjobs.com
+    tenant: postman
+    site: careers
+  - name: CleverTap
+    ats: kula
+    account: clevertap
