@@ -33,3 +33,7 @@ companies:
   - name: Simform
     ats: kula
     account: simform
+  - name: ServiceNow
+    ats: smartrecruiters
+    board: ServiceNow
+    country: in
