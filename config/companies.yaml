@@ -44,3 +44,19 @@ companies:
     index: careers_en-US_production
     department: Engineering
     country: IN
+  - name: Databricks
+    ats: greenhouse
+    board: databricks
+    location_contains: india
+  - name: Rubrik
+    ats: greenhouse
+    board: rubrik
+    location_contains: india
+  - name: Millennium
+    ats: eightfold
+    host: https://career.mlp.com
+    domain: mlp.com
+    location_contains: india
+  - name: Bloomberg
+    ats: avature
+    url: "https://bloomberg.avature.net/careers/SearchJobs/?1845=%5B162478%2C162575%2C162477%5D&1845_format=3996&listFilterMode=1&jobRecordsPerPage=12"

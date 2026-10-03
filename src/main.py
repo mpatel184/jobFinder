@@ -6,11 +6,13 @@ import yaml
 from dotenv import load_dotenv
 
 from src import matcher, notifier, scorer, store
-from src.fetchers import ashby, greenhouse, kula, lever, smartrecruiters, trakstar, workday, rippling
+from src.fetchers import ashby, avature, eightfold, greenhouse, kula, lever, rippling, smartrecruiters, trakstar, workday
 
 FETCHERS = {
     "greenhouse": greenhouse.fetch,
     "ashby": ashby.fetch,
+    "avature": avature.fetch,
+    "eightfold": eightfold.fetch,
     "lever": lever.fetch,
     "workday": workday.fetch,
     "kula": kula.fetch,
