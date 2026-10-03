@@ -3,7 +3,7 @@ import sys
 from playwright.async_api import async_playwright
 
 URL = sys.argv[1]
-KEYS = ("job", "career", "opening", "position", "posting", "ajax", "wp-json", "graphql")
+KEYS = ("job", "career", "opening", "position", "posting", "ajax", "wp-json", "graphql", "algolia")
 
 
 async def main():

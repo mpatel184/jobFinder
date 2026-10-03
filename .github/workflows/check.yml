@@ -47,7 +47,7 @@ jobs:
           fi
           git commit -m "Update seen jobs"
           for i in 1 2 3; do
-            if git pull --rebase -X theirs origin main && git push; then
+            if git pull --rebase -X ours origin main && git push; then
               exit 0
             fi
             sleep 5

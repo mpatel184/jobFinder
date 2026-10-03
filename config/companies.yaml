@@ -37,3 +37,10 @@ companies:
     ats: smartrecruiters
     board: ServiceNow
     country: in
+  - name: Rippling
+    ats: rippling
+    app_id: 6FNAX3TBEF
+    api_key: 416caa4690f002ff6fe4a2097623640b
+    index: careers_en-US_production
+    department: Engineering
+    country: IN
