@@ -32,14 +32,14 @@ class Job:
 
     @property
     def score_breakdown(self) -> str:
-        """Compact breakdown string, e.g. 'sk=32 ex=20 ro=18 lo=8'."""
+        """Full-name breakdown string, e.g. 'skills=32/40  experience=20/30  role=18/20  location=8/10'."""
         parts = []
         if self.score_skills is not None:
-            parts.append(f"sk={self.score_skills}/40")
+            parts.append(f"skills={self.score_skills}/40")
         if self.score_experience is not None:
-            parts.append(f"ex={self.score_experience}/30")
+            parts.append(f"experience={self.score_experience}/30")
         if self.score_role is not None:
-            parts.append(f"ro={self.score_role}/20")
+            parts.append(f"role={self.score_role}/20")
         if self.score_location is not None:
-            parts.append(f"lo={self.score_location}/10")
+            parts.append(f"location={self.score_location}/10")
         return "  ".join(parts)
