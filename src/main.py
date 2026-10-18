@@ -75,13 +75,29 @@ def main():
         print("\nMATCHES")
         for j in matches:
             s = "--" if j.score is None else j.score
-            print(f"  {s:>3} | {j.company} | {j.title} | {j.location}")
-            if j.reason:
-                print(f"        {j.reason}")
+            model_tag = f"  [{j.scored_by}]" if j.scored_by else ""
+            print(f"  {s:>3} | {j.company} | {j.title} | {j.location}{model_tag}")
+            if j.score_breakdown:
+                print(f"        {j.score_breakdown}")
+            if j.reason_skills:
+                print(f"        Skills:     {j.reason_skills}")
+            if j.reason_experience:
+                print(f"        Experience: {j.reason_experience}")
+            if j.reason_role:
+                print(f"        Role:       {j.reason_role}")
+            if j.reason_location:
+                print(f"        Location:   {j.reason_location}")
+            if j.gaps:
+                print(f"        Gap: {j.gaps}")
         if rejected:
             print("\nBELOW THRESHOLD (for tuning)")
             for j in sorted(rejected, key=lambda j: -j.score):
-                print(f"  {j.score:>3} | {j.company} | {j.title}")
+                model_tag = f"  [{j.scored_by}]" if j.scored_by else ""
+                print(f"  {j.score:>3} | {j.company} | {j.title}{model_tag}")
+                if j.score_breakdown:
+                    print(f"        {j.score_breakdown}")
+                if j.gaps:
+                    print(f"        Gap: {j.gaps}")
         return
 
     if matches:

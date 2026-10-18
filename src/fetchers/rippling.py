@@ -73,7 +73,7 @@ def _description(client: httpx.Client, url: str) -> str:
             pass
     for t in soup(["script", "style", "nav", "header", "footer"]):
         t.decompose()
-    text = soup.get_text(" ", strip=True)[:8000]
+    text = soup.get_text(" ", strip=True)[:30_000]
     if "just a moment" in text.lower()[:200]:     # bot-check page, not a real description
         return ""
     return text

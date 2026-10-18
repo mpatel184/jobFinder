@@ -45,6 +45,28 @@ title_exclude:
   - vp
   - iii
   - iv
+  # non-SWE/data disciplines — stopped before reaching Gemini
+  - security
+  - cybersecurity
+  - infosec
+  - network engineer
+  - network architect
+  - soc analyst
+  - qa engineer
+  - quality assurance
+  - test engineer
+  - sdet
+  - it support
+  - it operations
+  - sysadmin
+  - system administrator
+  - hardware engineer
+  - firmware
+  - embedded
+  - field engineer
+  - solutions engineer
+  - sales engineer
+  - pre-sales
 
 locations:
   - india

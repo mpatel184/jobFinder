@@ -14,10 +14,25 @@ def send_digest(jobs):
     for j in jobs:
         head = f"[{j.score}/100] " if j.score is not None else ""
         lines = [f"{head}{j.title}", f"{j.company} | {j.location or 'location n/a'}"]
-        if j.reason:
-            lines.append(f"Why: {j.reason}")
+
+        # Sub-score breakdown if available
+        if j.score_breakdown:
+            lines.append(f"Score breakdown: {j.score_breakdown}")
+
+        # Per-dimension reasons
+        if j.reason_skills:
+            lines.append(f"  Skills:     {j.reason_skills}")
+        if j.reason_experience:
+            lines.append(f"  Experience: {j.reason_experience}")
+        if j.reason_role:
+            lines.append(f"  Role:       {j.reason_role}")
+        if j.reason_location:
+            lines.append(f"  Location:   {j.reason_location}")
+
         if j.gaps:
             lines.append(f"Gap: {j.gaps}")
+        if j.scored_by:
+            lines.append(f"Model: {j.scored_by}")
         lines.append(j.url)
         blocks.append("\n".join(lines))
 
