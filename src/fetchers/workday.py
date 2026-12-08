@@ -1,5 +1,6 @@
 import html
 import re
+import time
 import httpx
 from src.models import Job
 
@@ -33,12 +34,15 @@ def fetch(company: dict) -> list[Job]:
         for p in postings:
             path = p["externalPath"]
             info = {}
-            try:
-                d = c.get(f"{base}{path}")
-                d.raise_for_status()
-                info = d.json().get("jobPostingInfo", {})
-            except Exception:
-                pass                       # keep the job even if detail fails
+            for attempt in range(2):
+                try:
+                    d = c.get(f"{base}{path}")
+                    d.raise_for_status()
+                    info = d.json().get("jobPostingInfo", {})
+                    break
+                except Exception:
+                    if attempt == 0:
+                        time.sleep(1)
             jobs.append(Job(
                 id=f"{company['name']}:{info.get('jobReqId') or path}",
                 company=company["name"],

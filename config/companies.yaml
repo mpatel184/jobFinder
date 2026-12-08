@@ -60,3 +60,10 @@ companies:
   - name: Bloomberg
     ats: avature
     url: "https://bloomberg.avature.net/careers/SearchJobs/?1845=%5B162478%2C162575%2C162477%5D&1845_format=3996&listFilterMode=1&jobRecordsPerPage=12"
+  - name: Mastercard
+    ats: phenom
+    url: https://careers.mastercard.com/us/en/search-results
+    country: India
+    categories:
+      - Engineering
+      - AI & Data

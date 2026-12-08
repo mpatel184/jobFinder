@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import httpx
 from src.models import Job
+from src.utils import clean_html
 
 def fetch(company: dict) -> list[Job]:
     url = f"https://api.lever.co/v0/postings/{company['board']}"
@@ -20,7 +21,7 @@ def fetch(company: dict) -> list[Job]:
             title=j["text"],
             location=cats.get("location") or ", ".join(cats.get("allLocations", [])),
             url=j["hostedUrl"],
-            description=j.get("descriptionPlain", ""),
+            description=j.get("descriptionPlain") or clean_html(j.get("description")),
             department=cats.get("team") or cats.get("department") or "",
             remote=(j.get("workplaceType") == "remote"),
             posted_at=posted,

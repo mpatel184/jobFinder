@@ -1,3 +1,5 @@
+import time
+
 import httpx
 
 from src.models import Job
@@ -29,20 +31,23 @@ def fetch(company: dict) -> list[Job]:
             url = f"https://jobs.smartrecruiters.com/{ident}/{p['id']}"
             parts = []
             level = (p.get("experienceLevel") or {}).get("label")
-            if level:
-                parts.append(f"Experience level: {level}")
-            try:
-                d = c.get(f"{API}/{ident}/postings/{p['id']}")
-                d.raise_for_status()
-                dj = d.json()
-                url = dj.get("postingUrl") or url
-                secs = (dj.get("jobAd") or {}).get("sections") or {}
-                for key in ("jobDescription", "qualifications", "additionalInformation"):
-                    sec = secs.get(key) or {}
-                    if sec.get("text"):
-                        parts.append(f"{sec.get('title', '')}\n{clean_html(sec['text'])}")
-            except Exception:
-                pass                       # keep the job even if the detail call fails
+            for attempt in range(2):
+                try:
+                    d = c.get(f"{API}/{ident}/postings/{p['id']}")
+                    d.raise_for_status()
+                    dj = d.json()
+                    url = dj.get("postingUrl") or url
+                    secs = (dj.get("jobAd") or {}).get("sections") or {}
+                    for key in ("jobDescription", "qualifications", "additionalInformation"):
+                        sec = secs.get(key) or {}
+                        if sec.get("text"):
+                            parts.append(f"{sec.get('title', '')}\n{clean_html(sec['text'])}")
+                    break
+                except Exception:
+                    if attempt == 0:
+                        time.sleep(1)
+            if parts and level:
+                parts.insert(0, f"Experience level: {level}")
 
             loc = p.get("location") or {}
             jobs.append(Job(

@@ -6,7 +6,7 @@ import yaml
 from dotenv import load_dotenv
 
 from src import matcher, notifier, scorer, store
-from src.fetchers import ashby, avature, eightfold, greenhouse, kula, lever, rippling, smartrecruiters, trakstar, workday
+from src.fetchers import ashby, avature, eightfold, greenhouse, kula, lever, phenom, rippling, smartrecruiters, trakstar, workday
 
 FETCHERS = {
     "greenhouse": greenhouse.fetch,
@@ -19,6 +19,7 @@ FETCHERS = {
     "trakstar": trakstar.fetch,
     "smartrecruiters": smartrecruiters.fetch,
     "rippling": rippling.fetch,
+    "phenom": phenom.fetch,
 }
 
 
@@ -65,9 +66,17 @@ def main():
             candidates, profile, max_years=filters.get("max_years_required", 2))
 
     min_score = int(os.environ.get("MIN_SCORE", "65"))
-    matches = [j for j in candidates if j.score is None or j.score >= min_score]
-    matches.sort(key=lambda j: -(j.score or 0))
-    rejected = [j for j in candidates if j.score is not None and j.score < min_score]
+    if args.no_ai:
+        matches = list(candidates)
+        rejected = []
+    else:
+        unscored = [j for j in candidates if j.score is None]
+        if unscored:
+            deferred.extend(unscored)
+        scored_candidates = [j for j in candidates if j.score is not None]
+        matches = [j for j in scored_candidates if j.score >= min_score]
+        matches.sort(key=lambda j: -j.score)
+        rejected = [j for j in scored_candidates if j.score < min_score]
     print(f"{len(matches)} match (score >= {min_score}), {len(rejected)} scored lower, "
           f"{len(deferred)} deferred to next run")
 
@@ -102,7 +111,7 @@ def main():
 
     if matches:
         try:
-            notifier.send_digest(matches)
+            notifier.send_digest(matches, allow_unscored=args.no_ai)
             print("Email sent.")
         except RuntimeError as exc:
             print(f"WARNING: email not sent — {exc}")

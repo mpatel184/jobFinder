@@ -57,9 +57,11 @@ def fetch(company: dict) -> list[Job]:
                 or (og_title["content"] if og_title and og_title.get("content") else "")
                 or (page_title.get_text(strip=True).split(" - ")[0] if page_title else "")
             )
-            desc = clean_html(ld.get("description")) or \
-                   (og_title["content"] if og_title and og_title.get("content") else "") or \
-                   soup.get_text(" ", strip=True)[:6000]
+            desc = clean_html(ld.get("description"))
+            if not desc:
+                for t in soup(["script", "style", "nav", "header", "footer"]):
+                    t.decompose()
+                desc = soup.get_text(" ", strip=True)[:6000]
             if not title:
                 continue
             jobs.append(Job(

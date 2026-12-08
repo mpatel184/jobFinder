@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import time
 
 import httpx
 
@@ -35,12 +36,15 @@ def fetch(company: dict) -> list[Job]:
                 continue
             pid = p["id"]
             desc = ""
-            try:
-                d = c.get(f"{host}/api/apply/v2/jobs/{pid}", params={"domain": domain})
-                d.raise_for_status()
-                desc = clean_html(d.json().get("job_description"))
-            except Exception:
-                pass                       # keep the job even if the detail call fails
+            for attempt in range(2):
+                try:
+                    d = c.get(f"{host}/api/apply/v2/jobs/{pid}", params={"domain": domain})
+                    d.raise_for_status()
+                    desc = clean_html(d.json().get("job_description"))
+                    break
+                except Exception:
+                    if attempt == 0:
+                        time.sleep(1)
             ts = p.get("t_create") or p.get("t_update")
             posted = (datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
                       if isinstance(ts, (int, float)) else "")

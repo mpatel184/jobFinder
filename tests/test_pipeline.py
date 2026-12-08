@@ -1,0 +1,248 @@
+import json
+import os
+import unittest
+from unittest.mock import MagicMock, patch
+
+import httpx
+import yaml
+
+from src import matcher, notifier, scorer
+from src.fetchers import phenom
+from src.models import Job
+
+
+def _make_job(**overrides) -> Job:
+    defaults = dict(
+        id="TestCo:1",
+        company="TestCo",
+        title="Software Engineer",
+        location="Pune, India",
+        url="https://example.com/jobs/1",
+        description="Python backend engineer building ETL pipelines and APIs. 1 year experience.",
+    )
+    defaults.update(overrides)
+    return Job(**defaults)
+
+
+class MatcherLocationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open("config/filters.yaml") as f:
+            cls.filters = yaml.safe_load(f)
+
+    def test_rejects_us_and_foreign_remote_locations(self):
+        rejected = [
+            "Remote, WA, US",
+            "Remote - US",
+            "Remote, USA",
+            "Remote - United States",
+            "Remote - U.S.",
+            "Remote, CA",
+            "Seattle, WA (Remote)",
+            "Remote - UK",
+            "Remote - Canada",
+            "Remote - EMEA",
+            "Remote, California",
+        ]
+        for loc in rejected:
+            job = _make_job(location=loc)
+            self.assertFalse(matcher.passes(job, self.filters), f"Expected reject for {loc!r}")
+
+    def test_allows_india_and_india_eligible_remote(self):
+        allowed = [
+            "Pune, Mahārāshtra, India",
+            "Bengaluru, Karnataka, India",
+            "Hyderabad",
+            "Remote, India",
+            "India (Remote)",
+            "Remote",
+            "Remote, WA, US; Pune, India",
+        ]
+        for loc in allowed:
+            job = _make_job(location=loc)
+            self.assertTrue(matcher.passes(job, self.filters), f"Expected allow for {loc!r}")
+
+
+class ScorerRetryAndLeakTests(unittest.TestCase):
+    def _ok_response(self, payload: dict) -> MagicMock:
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.headers = {}
+        resp.json.return_value = {
+            "candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]
+        }
+        return resp
+
+    def _status_response(self, code: int, headers: dict | None = None) -> MagicMock:
+        resp = MagicMock()
+        resp.status_code = code
+        resp.headers = headers or {}
+        return resp
+
+    def test_retries_429_and_timeout_then_succeeds(self):
+        good_payload = {
+            "skills": 32,
+            "skills_reason": "Strong Python/ETL match.",
+            "experience": 25,
+            "experience_reason": "Matches 1 year experience.",
+            "role": 20,
+            "role_reason": "Backend/Data role.",
+            "location": 10,
+            "location_reason": "Pune.",
+            "gaps": "",
+            "min_years": 1,
+        }
+        side_effects = [
+            self._status_response(429, {"Retry-After": "2"}),
+            httpx.ReadTimeout("timed out"),
+            self._ok_response(good_payload),
+        ]
+        with patch("src.scorer.httpx.post", side_effect=side_effects) as post_mock, \
+             patch("src.scorer.time.sleep") as sleep_mock:
+            res, model = scorer._call("prompt", "key", ["gemini-3.5-flash"], retries=3, base_wait=1.0)
+
+        self.assertEqual(model, "gemini-3.5-flash")
+        self.assertEqual(res["skills"], 32)
+        self.assertEqual(post_mock.call_count, 3)
+        self.assertEqual(sleep_mock.call_count, 2)
+
+    def test_no_unscored_jobs_returned_on_failures_or_missing_description(self):
+        jobs = [
+            _make_job(id="TestCo:no_desc", description="   "),
+            _make_job(id="TestCo:fail_1"),
+            _make_job(id="TestCo:fail_2"),
+            _make_job(id="TestCo:fail_3"),
+            _make_job(id="TestCo:after_3_fails"),
+        ]
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake", "GEMINI_MODEL": "gemini-3.5-flash"}), \
+             patch("src.scorer._call", side_effect=RuntimeError("429 exhausted")), \
+             patch("src.scorer.time.sleep"):
+            scored, deferred = scorer.score_all(jobs, profile={}, max_calls=10, delay=0)
+
+        self.assertEqual(scored, [])
+        self.assertEqual([j.id for j in deferred], [j.id for j in jobs])
+
+    def test_missing_api_key_defers_all_without_unscored_leak(self):
+        jobs = [_make_job(id="TestCo:1")]
+        env = {k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
+        with patch.dict(os.environ, env, clear=True):
+            scored, deferred = scorer.score_all(jobs, profile={})
+        self.assertEqual(scored, [])
+        self.assertEqual([j.id for j in deferred], ["TestCo:1"])
+
+
+class NotifierGuardTests(unittest.TestCase):
+    def test_send_digest_blocks_unscored_jobs_by_default(self):
+        unscored = _make_job(id="TestCo:raw")
+        with patch("src.notifier.smtplib.SMTP_SSL") as smtp_mock:
+            notifier.send_digest([unscored])
+        smtp_mock.assert_not_called()
+
+    def test_send_digest_drops_unscored_and_sends_scored_only(self):
+        unscored = _make_job(id="TestCo:raw", title="Raw Job")
+        scored = _make_job(
+            id="TestCo:scored",
+            title="Scored Job",
+            score=78,
+            score_skills=32,
+            score_experience=22,
+            score_role=16,
+            score_location=8,
+            reason_skills="Python/SQL fit.",
+            reason_experience="1 yr.",
+            reason_role="SWE.",
+            reason_location="Pune.",
+            scored_by="gemini-3.5-flash",
+        )
+        smtp_ctx = MagicMock()
+        with patch.dict(os.environ, {
+            "EMAIL_FROM": "from@example.com",
+            "EMAIL_TO": "to@example.com",
+            "EMAIL_APP_PASSWORD": "app-password",
+        }), patch("src.notifier.smtplib.SMTP_SSL", return_value=smtp_ctx):
+            notifier.send_digest([unscored, scored])
+
+        sent_msg = smtp_ctx.__enter__.return_value.send_message.call_args[0][0]
+        body = sent_msg.get_content()
+        self.assertIn("[78/100] Scored Job", body)
+        self.assertIn("Model: gemini-3.5-flash", body)
+        self.assertNotIn("Raw Job", body)
+
+
+class PhenomFetcherTests(unittest.TestCase):
+    def test_phenom_fetch_paginates_and_fetches_details(self):
+        html_page = (
+            '<script>'
+            'phApp.ddo = {"siteConfig":{"data":{"refNum":"MASRUS","siteType":"external","locale":"en_us","country":"us"}}};'
+            'phApp.sessionParams = {"csrfToken":"tok-123"};'
+            'phApp.pageId = "page11-ds";'
+            '</script>'
+        )
+        search_page = {
+            "refineSearch": {
+                "totalHits": 1,
+                "data": {
+                    "jobs": [
+                        {
+                            "reqId": "R-999",
+                            "jobSeqNo": "MASRUSR999EXTERNALENUS",
+                            "title": "Software Engineer II",
+                            "cityStateCountry": "Pune, Mahārāshtra, India",
+                            "category": "Engineering",
+                            "postedDate": "2026-10-01T00:00:00.000+0000",
+                            "applyUrl": "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers/job/Pune-India/SWE_R-999/apply",
+                        }
+                    ]
+                },
+            }
+        }
+        detail_resp = {
+            "jobDetail": {
+                "data": {
+                    "job": {
+                        "title": "Software Engineer II",
+                        "description": "<p>Build scalable <b>Python</b> and data services.</p>",
+                        "applyUrl": "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers/job/Pune-India/SWE_R-999/apply",
+                        "category": "Engineering",
+                    }
+                }
+            }
+        }
+
+        get_resp = MagicMock()
+        get_resp.text = html_page
+        post_search = MagicMock()
+        post_search.json.return_value = search_page
+        post_detail = MagicMock()
+        post_detail.json.return_value = detail_resp
+
+        client_instance = MagicMock()
+        client_instance.get.return_value = get_resp
+        client_instance.post.side_effect = [post_search, post_detail]
+        client_ctx = MagicMock()
+        client_ctx.__enter__.return_value = client_instance
+
+        with patch("src.fetchers.phenom.httpx.Client", return_value=client_ctx):
+            jobs = phenom.fetch({
+                "name": "Mastercard",
+                "ats": "phenom",
+                "url": "https://careers.mastercard.com/us/en/search-results",
+                "country": "India",
+                "categories": ["Engineering", "AI & Data"],
+            })
+
+        self.assertEqual(len(jobs), 1)
+        j = jobs[0]
+        self.assertEqual(j.id, "Mastercard:R-999")
+        self.assertEqual(j.title, "Software Engineer II")
+        self.assertEqual(j.location, "Pune, Mahārāshtra, India")
+        self.assertIn("Build scalable Python and data services.", j.description)
+        self.assertEqual(
+            j.url,
+            "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers/job/Pune-India/SWE_R-999/apply",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
+

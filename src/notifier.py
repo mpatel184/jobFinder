@@ -4,7 +4,17 @@ import socket
 from email.message import EmailMessage
 
 
-def send_digest(jobs):
+def send_digest(jobs, allow_unscored: bool = False):
+    if not allow_unscored:
+        unscored = [j for j in jobs if j.score is None]
+        if unscored:
+            print(f"WARNING: blocked {len(unscored)} unscored job(s) from notification:")
+            for j in unscored:
+                print(f"  - {j.company} | {j.title}")
+            jobs = [j for j in jobs if j.score is not None]
+        if not jobs:
+            return
+
     n = len(jobs)
     subject = f"[{n} new job match{'es' if n != 1 else ''}] {jobs[0].title} @ {jobs[0].company}"
     if n > 1:

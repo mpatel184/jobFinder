@@ -1,4 +1,5 @@
 import json
+import time
 
 import httpx
 from bs4 import BeautifulSoup
@@ -57,10 +58,17 @@ def _from_json(obj) -> str:
 
 
 def _description(client: httpx.Client, url: str) -> str:
-    try:
-        r = client.get(url, headers={"User-Agent": UA})
-        r.raise_for_status()
-    except Exception:
+    r = None
+    for attempt in range(2):
+        try:
+            r = client.get(url, headers={"User-Agent": UA})
+            r.raise_for_status()
+            break
+        except Exception:
+            r = None
+            if attempt == 0:
+                time.sleep(1)
+    if r is None:
         return ""
     soup = BeautifulSoup(r.text, "html.parser")
     tag = soup.find("script", id="__NEXT_DATA__")

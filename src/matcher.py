@@ -30,12 +30,36 @@ def min_years_required(text: str):
     return min(found) if found else None
 
 
+# Matches uppercase two-letter US state/DC codes (e.g. "Remote, WA, US" or "Seattle, WA");
+# excludes "IN" so an Indian shorthand isn't confused with Indiana unless paired with US.
+_US_STATE = re.compile(
+    r"(?:,|\s|-|\()(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IA|KS|KY|LA|ME|"
+    r"MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|"
+    r"UT|VT|VA|WA|WV|WI|WY|DC)(?:\b|\))"
+)
+
+
+def _location_passes(location: str, f: dict) -> bool:
+    if not location:
+        return True
+    locs = f.get("locations", [])
+    india_locs = [loc for loc in locs if loc.lower() != "remote"]
+    if india_locs and _has(location, india_locs):
+        return True
+    excludes = f.get("location_exclude", [])
+    if excludes and _has(location, excludes):
+        return False
+    if _US_STATE.search(location) or re.search(r"\bu\.s\b", location, re.I):
+        return False
+    return _has(location, locs)
+
+
 def passes(job, f: dict) -> bool:
     if _has(job.title, f["title_exclude"]):
         return False
     if not _has(job.title, f["title_include"]):
         return False
-    if job.location and not _has(job.location, f["locations"]):
+    if not _location_passes(job.location, f):
         return False
     max_years = f.get("max_years_required")
     if max_years is not None:

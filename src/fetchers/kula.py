@@ -26,7 +26,7 @@ def fetch(company: dict) -> list[Job]:
                     location=" / ".join(
                         o.get("location") or o.get("city", "") for o in offices),
                     url=f"https://careers.kula.ai/{account}/{j['id']}",
-                    description=clean_html(a.get("job_description")),
+                    description=clean_html(a.get("job_description") or j.get("description")),
                     department=(a.get("ats_department") or {}).get("name", ""),
                     remote=a.get("workplace") == "remote"
                            or any(o.get("remote") for o in offices),

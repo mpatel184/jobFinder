@@ -1,5 +1,6 @@
 import httpx
 from src.models import Job
+from src.utils import clean_html
 
 def fetch(company: dict) -> list[Job]:
     url = f"https://api.ashbyhq.com/posting-api/job-board/{company['board']}"
@@ -12,7 +13,7 @@ def fetch(company: dict) -> list[Job]:
             title=j["title"],
             location=j.get("location", ""),
             url=j["jobUrl"],
-            description=j.get("descriptionPlain", ""),
+            description=j.get("descriptionPlain") or clean_html(j.get("descriptionHtml")),
             department=j.get("department", ""),
             remote=j.get("isRemote", False),
             posted_at=j.get("publishedAt", ""),

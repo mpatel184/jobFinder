@@ -82,4 +82,56 @@ locations:
   - chennai
   - remote
 
+# Rejected when no India location above matches (catches "Remote, WA, US", etc.)
+location_exclude:
+  - us
+  - usa
+  - united states
+  - north america
+  - americas
+  - canada
+  - uk
+  - united kingdom
+  - england
+  - london
+  - emea
+  - europe
+  - eu
+  - latam
+  - australia
+  - singapore
+  - germany
+  - france
+  - ireland
+  - dublin
+  - netherlands
+  - amsterdam
+  - japan
+  - tokyo
+  - brazil
+  - mexico
+  - spain
+  - poland
+  - sweden
+  - switzerland
+  - israel
+  - china
+  - korea
+  - taiwan
+  - california
+  - texas
+  - new york
+  - washington
+  - massachusetts
+  - seattle
+  - san francisco
+  - boston
+  - austin
+  - chicago
+  - toronto
+  - vancouver
+  - sydney
+  - berlin
+  - paris
+
 max_years_required: 3
