@@ -1,7 +1,9 @@
+from concurrent.futures import ThreadPoolExecutor
 import time
 
 import httpx
 
+from src import matcher
 from src.models import Job
 from src.utils import clean_html
 
@@ -14,23 +16,21 @@ def fetch(company: dict) -> list[Job]:
     if company.get("country"):
         params["country"] = company["country"]
 
-    postings = []
-    with httpx.Client(timeout=30, headers={"User-Agent": "Mozilla/5.0"}) as c:
-        while True:
-            r = c.get(f"{API}/{ident}/postings", params=params)
-            r.raise_for_status()
-            data = r.json()
-            batch = data.get("content", [])
-            postings += batch
-            params["offset"] += len(batch)
-            if not batch or params["offset"] >= data.get("totalFound", 0):
-                break
+    filters = company.get("_filters")
+    seen = company.get("_seen_ids") or set()
 
-        jobs = []
-        for p in postings:
-            url = f"https://jobs.smartrecruiters.com/{ident}/{p['id']}"
-            parts = []
-            level = (p.get("experienceLevel") or {}).get("label")
+    def _build_job(c: httpx.Client, p: dict) -> Job:
+        full_id = f"{company['name']}:{p['id']}"
+        title = p.get("name", "")
+        loc = p.get("location") or {}
+        loc_text = loc.get("fullLocation") or loc.get("city", "")
+        url = f"https://jobs.smartrecruiters.com/{ident}/{p['id']}"
+        skip_detail = (full_id in seen) or (
+            filters is not None and not matcher.passes_header(title, loc_text, filters)
+        )
+        parts = []
+        level = (p.get("experienceLevel") or {}).get("label")
+        if not skip_detail:
             for attempt in range(2):
                 try:
                     d = c.get(f"{API}/{ident}/postings/{p['id']}")
@@ -46,19 +46,34 @@ def fetch(company: dict) -> list[Job]:
                 except Exception:
                     if attempt == 0:
                         time.sleep(1)
-            if parts and level:
-                parts.insert(0, f"Experience level: {level}")
+        if parts and level:
+            parts.insert(0, f"Experience level: {level}")
 
-            loc = p.get("location") or {}
-            jobs.append(Job(
-                id=f"{company['name']}:{p['id']}",
-                company=company["name"],
-                title=p.get("name", ""),
-                location=loc.get("fullLocation") or loc.get("city", ""),
-                url=url,
-                description="\n".join(parts),
-                department=(p.get("department") or {}).get("label", ""),
-                remote=bool(loc.get("remote")),
-                posted_at=p.get("releasedDate", ""),
-            ))
+        return Job(
+            id=full_id,
+            company=company["name"],
+            title=title,
+            location=loc_text,
+            url=url,
+            description="\n".join(parts),
+            department=(p.get("department") or {}).get("label", ""),
+            remote=bool(loc.get("remote")),
+            posted_at=p.get("releasedDate", ""),
+        )
+
+    postings = []
+    limits = httpx.Limits(max_connections=12, max_keepalive_connections=12)
+    with httpx.Client(timeout=30, headers={"User-Agent": "Mozilla/5.0"}, limits=limits) as c:
+        while True:
+            r = c.get(f"{API}/{ident}/postings", params=params)
+            r.raise_for_status()
+            data = r.json()
+            batch = data.get("content", [])
+            postings += batch
+            params["offset"] += len(batch)
+            if not batch or params["offset"] >= data.get("totalFound", 0):
+                break
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            jobs = list(pool.map(lambda p: _build_job(c, p), postings))
     return jobs

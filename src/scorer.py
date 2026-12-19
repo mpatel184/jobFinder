@@ -87,26 +87,26 @@ Rules
 # HTTP helper
 # ---------------------------------------------------------------------------
 
-def _backoff_delay(attempt: int, base_wait: float = 5.0, cap: float = 65.0,
+def _backoff_delay(attempt: int, base_wait: float = 4.0, cap: float = 20.0,
                    retry_after: str | None = None) -> float:
     """Compute exponential backoff with jitter, honoring Retry-After when present."""
     if retry_after:
         try:
             ra = float(retry_after)
             if ra > 0:
-                return min(cap, ra) + random.uniform(0.25, 1.5)
+                return min(cap, ra) + random.uniform(0.25, 1.0)
         except ValueError:
             pass
     delay = min(cap, base_wait * (2 ** attempt))
-    return delay + random.uniform(0.5, 2.5)
+    return delay + random.uniform(0.25, 1.5)
 
 
 def _call(
     prompt: str,
     key: str,
     models: list[str],
-    retries: int = 4,
-    base_wait: float = 5.0,
+    retries: int = 2,
+    base_wait: float = 4.0,
 ) -> tuple[dict, str]:
     """Returns (parsed_json, model_name_that_succeeded)."""
     last_err = None
@@ -123,7 +123,7 @@ def _call(
                             "responseMimeType": "application/json",
                         },
                     },
-                    timeout=60,
+                    timeout=30,
                 )
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last_err = f"{model}: {type(exc).__name__}: {exc}"
@@ -183,21 +183,28 @@ def score_all(
     jobs: list,
     profile: dict,
     max_calls: int = 30,
-    delay: float = 6.5,
+    delay: float | None = None,
     max_years: int = 2,
+    max_seconds: float | None = None,
 ):
     """Returns (scored_jobs, deferred_jobs).
 
     - Jobs without a description are skipped from scoring and deferred.
     - A job that fails to score is NEVER returned as unscored; it is logged and
       deferred so it can be retried on the next run.
-    - After 3 consecutive failures, remaining jobs are deferred (not sent raw).
+    - After 3 consecutive failures or once max_seconds is reached, remaining jobs
+      are deferred (not sent raw).
     - Over max_calls: extra jobs are deferred to the next run (not marked seen).
     """
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         print("ERROR: No GEMINI_API_KEY set; deferring all jobs so none are sent unscored")
         return [], list(jobs)
+
+    if delay is None:
+        delay = float(os.environ.get("GEMINI_DELAY", "6.5"))
+    if max_seconds is None:
+        max_seconds = float(os.environ.get("SCORE_TIMEOUT_SECONDS", "600"))
 
     # Model order is fixed; the first available model is used, falling back in order.
     models = [
@@ -208,6 +215,7 @@ def score_all(
     prof = json.dumps(profile, ensure_ascii=False)
     scored, deferred, failed_logs = [], [], []
     fails, calls = 0, 0
+    started = time.monotonic()
 
     for idx, j in enumerate(jobs):
         if not (j.description or "").strip():
@@ -222,6 +230,11 @@ def score_all(
         if calls >= max_calls:
             deferred.append(j)
             continue
+
+        if max_seconds > 0 and (time.monotonic() - started) >= max_seconds:
+            print(f"Scoring time budget reached ({int(max_seconds)}s); deferring {len(jobs) - idx} remaining jobs")
+            deferred.extend(jobs[idx:])
+            break
 
         calls += 1
         try:
@@ -270,7 +283,8 @@ def score_all(
 
             fails = 0
             scored.append(j)
-            time.sleep(delay)      # stay under free-tier requests per minute
+            if delay > 0 and idx + 1 < len(jobs) and calls < max_calls:
+                time.sleep(delay)      # stay under free-tier requests per minute
 
         except Exception as e:
             fails += 1

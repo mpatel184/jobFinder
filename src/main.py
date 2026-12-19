@@ -1,4 +1,5 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 
@@ -40,19 +41,25 @@ def main():
     companies = load_yaml("config/companies.yaml")["companies"]
     filters = load_yaml("config/filters.yaml")
     conn = store.connect()
+    seen = store.seen_ids(conn)
 
-    all_jobs = []
-    for c in companies:
+    def _run_company(c):
         fetch = FETCHERS.get(c["ats"])
         if not fetch:
-            print(f"- {c['name']}: no fetcher for '{c['ats']}'")
-            continue
+            return c, None, f"- {c['name']}: no fetcher for '{c['ats']}'"
         try:
-            jobs = fetch(c)
-            all_jobs += jobs
-            print(f"{c['name']}: {len(jobs)} jobs")
+            cfg = {**c, "_filters": filters, "_seen_ids": seen}
+            jobs = fetch(cfg)
+            return c, jobs, f"{c['name']}: {len(jobs)} jobs"
         except Exception as e:
-            print(f"{c['name']}: ERROR {e}")   # one failure must not stop the run
+            return c, [], f"{c['name']}: ERROR {e}"   # one failure must not stop the run
+
+    all_jobs = []
+    with ThreadPoolExecutor(max_workers=min(8, max(len(companies), 1))) as pool:
+        for _, jobs, msg in pool.map(_run_company, companies):
+            print(msg)
+            if jobs:
+                all_jobs += jobs
 
     new_jobs = store.filter_new(conn, all_jobs)
     candidates = [j for j in new_jobs if matcher.passes(j, filters)]

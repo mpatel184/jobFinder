@@ -1,9 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import time
 
 import httpx
 from bs4 import BeautifulSoup
 
+from src import matcher
 from src.models import Job
 from src.utils import clean_html
 
@@ -89,9 +91,12 @@ def _description(client: httpx.Client, url: str) -> str:
 
 def fetch(company: dict) -> list[Job]:
     country = company.get("country")              # e.g. "IN"; leave out for all countries
+    filters = company.get("_filters")
+    seen = company.get("_seen_ids") or set()
     found: dict[str, dict] = {}
 
-    with httpx.Client(timeout=30) as c:
+    limits = httpx.Limits(max_connections=12, max_keepalive_connections=12)
+    with httpx.Client(timeout=30, limits=limits) as c:
         page = 0
         while True:
             res = _search(c, company, page)
@@ -118,16 +123,24 @@ def fetch(company: dict) -> list[Job]:
             if page >= res.get("nbPages", 0):
                 break
 
-        jobs = []
-        for jid, j in found.items():
-            jobs.append(Job(
-                id=f"{company['name']}:{jid}",
+        def _build_job(item: tuple[str, dict]) -> Job:
+            jid, j = item
+            full_id = f"{company['name']}:{jid}"
+            loc_text = ", ".join(j["locs"])
+            skip_detail = (full_id in seen) or (
+                filters is not None and not matcher.passes_header(j["title"], loc_text, filters)
+            )
+            return Job(
+                id=full_id,
                 company=company["name"],
                 title=j["title"],
-                location=", ".join(j["locs"]),
+                location=loc_text,
                 url=j["url"],
-                description=_description(c, j["url"]),
+                description="" if skip_detail else _description(c, j["url"]),
                 department=j["dept"],
                 remote=j["remote"],
-            ))
+            )
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            jobs = list(pool.map(_build_job, found.items()))
     return jobs

@@ -1,7 +1,9 @@
+from concurrent.futures import ThreadPoolExecutor
 import html
 import re
 import time
 import httpx
+from src import matcher
 from src.models import Job
 
 def _clean(text: str) -> str:
@@ -16,7 +18,44 @@ def fetch(company: dict) -> list[Job]:
                "User-Agent": "Mozilla/5.0"}
     postings, offset, total = [], 0, None
 
-    with httpx.Client(timeout=30, headers=headers) as c:
+    filters = company.get("_filters")
+
+    def _fetch_one(c: httpx.Client, p: dict) -> Job:
+        path = p["externalPath"]
+        title = p["title"]
+        loc = p.get("locationsText") or ""
+        if filters and not matcher.passes_header(title, loc, filters):
+            return Job(
+                id=f"{company['name']}:{path}",
+                company=company["name"],
+                title=title,
+                location=loc,
+                url=f"https://{host}/{site}{path}",
+                description="",
+                posted_at=p.get("postedOn", ""),
+            )
+        info = {}
+        for attempt in range(2):
+            try:
+                d = c.get(f"{base}{path}")
+                d.raise_for_status()
+                info = d.json().get("jobPostingInfo", {})
+                break
+            except Exception:
+                if attempt == 0:
+                    time.sleep(1)
+        return Job(
+            id=f"{company['name']}:{info.get('jobReqId') or path}",
+            company=company["name"],
+            title=title,
+            location=loc or info.get("location", ""),
+            url=info.get("externalUrl") or f"https://{host}/{site}{path}",
+            description=_clean(info.get("jobDescription")),
+            posted_at=info.get("startDate") or p.get("postedOn", ""),
+        )
+
+    limits = httpx.Limits(max_connections=12, max_keepalive_connections=12)
+    with httpx.Client(timeout=30, headers=headers, limits=limits) as c:
         while True:
             r = c.post(f"{base}/jobs", json={
                 "appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""})
@@ -30,26 +69,6 @@ def fetch(company: dict) -> list[Job]:
             if not batch or offset >= total:
                 break
 
-        jobs = []
-        for p in postings:
-            path = p["externalPath"]
-            info = {}
-            for attempt in range(2):
-                try:
-                    d = c.get(f"{base}{path}")
-                    d.raise_for_status()
-                    info = d.json().get("jobPostingInfo", {})
-                    break
-                except Exception:
-                    if attempt == 0:
-                        time.sleep(1)
-            jobs.append(Job(
-                id=f"{company['name']}:{info.get('jobReqId') or path}",
-                company=company["name"],
-                title=p["title"],
-                location=p.get("locationsText") or info.get("location", ""),
-                url=info.get("externalUrl") or f"https://{host}/{site}{path}",
-                description=_clean(info.get("jobDescription")),
-                posted_at=info.get("startDate") or p.get("postedOn", ""),
-            ))
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            jobs = list(pool.map(lambda p: _fetch_one(c, p), postings))
     return jobs

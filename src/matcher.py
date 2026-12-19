@@ -54,12 +54,19 @@ def _location_passes(location: str, f: dict) -> bool:
     return _has(location, locs)
 
 
+def passes_header(title: str, location: str, f: dict) -> bool:
+    """Fast pre-check using only title and location (before fetching descriptions)."""
+    if _has(title, f["title_exclude"]):
+        return False
+    if not _has(title, f["title_include"]):
+        return False
+    if not _location_passes(location, f):
+        return False
+    return True
+
+
 def passes(job, f: dict) -> bool:
-    if _has(job.title, f["title_exclude"]):
-        return False
-    if not _has(job.title, f["title_include"]):
-        return False
-    if not _location_passes(job.location, f):
+    if not passes_header(job.title, job.location, f):
         return False
     max_years = f.get("max_years_required")
     if max_years is not None:

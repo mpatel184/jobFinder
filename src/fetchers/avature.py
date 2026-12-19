@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 from urllib.parse import urljoin
@@ -64,37 +65,53 @@ def _city_from_slug(slug: str) -> str:
 
 def fetch(company: dict) -> list[Job]:
     base = company["url"]
-    jobs = []
-    with httpx.Client(timeout=30, follow_redirects=True, headers=UA) as c:
-        for path in _links(c, base):
-            url = urljoin(base, path)
-            head, _, jid = path.rstrip("/").rpartition("/")
-            slug = head.rsplit("/", 1)[-1]
-            try:
-                r = c.get(url)
-                r.raise_for_status()
-            except Exception:
-                continue
-            soup = BeautifulSoup(r.text, "html.parser")
-            ld = _ld(soup)
-            og = soup.find("meta", property="og:title")
-            h1 = soup.find("h1")
-            title = (ld.get("title")
-                     or (og["content"] if og and og.get("content") else "")
-                     or (h1.get_text(strip=True) if h1 else "")
-                     or slug.replace("-", " "))
-            desc = clean_html(ld.get("description"))
-            if not desc:
-                for t in soup(["script", "style", "nav", "header", "footer"]):
-                    t.decompose()
-                desc = soup.get_text(" ", strip=True)[:8000]
-            jobs.append(Job(
-                id=f"{company['name']}:{jid}",
+    seen = company.get("_seen_ids") or set()
+
+    def _fetch_one(c: httpx.Client, path: str) -> Job | None:
+        url = urljoin(base, path)
+        head, _, jid = path.rstrip("/").rpartition("/")
+        slug = head.rsplit("/", 1)[-1]
+        full_id = f"{company['name']}:{jid}"
+        if full_id in seen:
+            return Job(
+                id=full_id,
                 company=company["name"],
-                title=title.strip(),
-                location=_location(ld) or _city_from_slug(slug),
+                title=slug.replace("-", " ").strip(),
+                location=_city_from_slug(slug),
                 url=url,
-                description=desc,
-                posted_at=ld.get("datePosted", ""),
-            ))
+                description="",
+            )
+        try:
+            r = c.get(url)
+            r.raise_for_status()
+        except Exception:
+            return None
+        soup = BeautifulSoup(r.text, "html.parser")
+        ld = _ld(soup)
+        og = soup.find("meta", property="og:title")
+        h1 = soup.find("h1")
+        title = (ld.get("title")
+                 or (og["content"] if og and og.get("content") else "")
+                 or (h1.get_text(strip=True) if h1 else "")
+                 or slug.replace("-", " "))
+        desc = clean_html(ld.get("description"))
+        if not desc:
+            for t in soup(["script", "style", "nav", "header", "footer"]):
+                t.decompose()
+            desc = soup.get_text(" ", strip=True)[:8000]
+        return Job(
+            id=full_id,
+            company=company["name"],
+            title=title.strip(),
+            location=_location(ld) or _city_from_slug(slug),
+            url=url,
+            description=desc,
+            posted_at=ld.get("datePosted", ""),
+        )
+
+    limits = httpx.Limits(max_connections=12, max_keepalive_connections=12)
+    with httpx.Client(timeout=30, follow_redirects=True, headers=UA, limits=limits) as c:
+        paths = _links(c, base)
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            jobs = [j for j in pool.map(lambda p: _fetch_one(c, p), paths) if j is not None]
     return jobs

@@ -28,13 +28,16 @@ def connect():
     return conn
 
 
-def filter_new(conn, jobs):
+def seen_ids(conn) -> set[str]:
     if _is_sqlite(conn):
-        seen = {r[0] for r in conn.execute("SELECT id FROM seen")}
-    else:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id FROM seen")
-            seen = {r[0] for r in cur.fetchall()}
+        return {r[0] for r in conn.execute("SELECT id FROM seen")}
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM seen")
+        return {r[0] for r in cur.fetchall()}
+
+
+def filter_new(conn, jobs):
+    seen = seen_ids(conn)
     return [j for j in jobs if j.id not in seen]
 
 

@@ -1,9 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import time
 from urllib.parse import urlparse
 
 import httpx
 
+from src import matcher
 from src.models import Job
 from src.utils import clean_html
 
@@ -68,11 +70,15 @@ def fetch(company: dict) -> list[Job]:
         selected_fields["category"] = cats if isinstance(cats, list) else [cats]
 
     want = (company.get("location_contains") or "").lower()
+    filters = company.get("_filters")
+    seen = company.get("_seen_ids") or set()
 
+    limits = httpx.Limits(max_connections=12, max_keepalive_connections=12)
     with httpx.Client(
         timeout=30,
         follow_redirects=True,
         headers={"User-Agent": UA},
+        limits=limits,
     ) as client:
         page_resp = client.get(search_url)
         page_resp.raise_for_status()
@@ -136,7 +142,7 @@ def fetch(company: dict) -> list[Job]:
             if not batch or offset >= total_hits:
                 break
 
-        jobs = []
+        filtered_postings = []
         seen_ids = set()
         for p in postings:
             seq = p.get("jobSeqNo") or ""
@@ -148,9 +154,18 @@ def fetch(company: dict) -> list[Job]:
             loc_preview = _format_location(p, {})
             if want and want not in loc_preview.lower():
                 continue
+            filtered_postings.append((p, seq, job_id, loc_preview))
 
+        def _build_job(item: tuple[dict, str, str, str]) -> Job | None:
+            p, seq, job_id, loc_preview = item
+            full_id = f"{company['name']}:{job_id}"
+            preview_title = (p.get("title") or "").strip()
+            skip_detail = (full_id in seen) or (
+                filters is not None
+                and not matcher.passes_header(preview_title, loc_preview, filters)
+            )
             detail = {}
-            if seq:
+            if seq and not skip_detail:
                 try:
                     detail_resp = _post_widget(
                         client,
@@ -173,7 +188,7 @@ def fetch(company: dict) -> list[Job]:
 
             loc = _format_location(p, detail)
             if want and want not in loc.lower():
-                continue
+                return None
 
             desc = clean_html(detail.get("description") or p.get("description"))
             apply_url = (
@@ -181,12 +196,12 @@ def fetch(company: dict) -> list[Job]:
                 or p.get("applyUrl")
                 or f"{origin}/{site_country}/en/job/{seq}"
             )
-            title = (detail.get("title") or p.get("title") or "").strip()
+            title = (detail.get("title") or preview_title).strip()
             if not title:
-                continue
+                return None
 
-            jobs.append(Job(
-                id=f"{company['name']}:{job_id}",
+            return Job(
+                id=full_id,
                 company=company["name"],
                 title=title,
                 location=loc,
@@ -199,6 +214,9 @@ def fetch(company: dict) -> list[Job]:
                     or "remote" in loc.lower()
                 ),
                 posted_at=detail.get("postedDate") or p.get("postedDate") or p.get("dateCreated") or "",
-            ))
+            )
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            jobs = [j for j in pool.map(_build_job, filtered_postings) if j is not None]
     return jobs
 

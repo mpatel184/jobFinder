@@ -130,6 +130,22 @@ class ScorerRetryAndLeakTests(unittest.TestCase):
         self.assertEqual(scored, [])
         self.assertEqual([j.id for j in deferred], ["TestCo:1"])
 
+    def test_scoring_time_budget_defers_remaining_jobs(self):
+        jobs = [_make_job(id="TestCo:1"), _make_job(id="TestCo:2")]
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake", "GEMINI_MODEL": "gemini-3.5-flash"}), \
+             patch("src.scorer.time.monotonic", side_effect=[0.0, 0.0, 601.0]), \
+             patch("src.scorer._call", return_value=({
+                 "skills": 30, "skills_reason": "ok",
+                 "experience": 25, "experience_reason": "ok",
+                 "role": 20, "role_reason": "ok",
+                 "location": 10, "location_reason": "ok",
+                 "gaps": "", "min_years": 1,
+             }, "gemini-3.5-flash")), \
+             patch("src.scorer.time.sleep"):
+            scored, deferred = scorer.score_all(jobs, profile={}, max_seconds=600, delay=0)
+        self.assertEqual([j.id for j in scored], ["TestCo:1"])
+        self.assertEqual([j.id for j in deferred], ["TestCo:2"])
+
 
 class NotifierGuardTests(unittest.TestCase):
     def test_send_digest_blocks_unscored_jobs_by_default(self):
