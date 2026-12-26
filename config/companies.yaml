@@ -67,3 +67,35 @@ companies:
     categories:
       - Engineering
       - AI & Data
+  - name: Plane Software
+    ats: ashby
+    board: plane
+  - name: Reacher
+    ats: ashby
+    board: reacher
+  - name: Level AI
+    ats: ashby
+    board: level-ai
+  - name: Freehand
+    ats: ashby
+    board: freehand
+  - name: Outmarket AI
+    ats: ashby
+    board: outmarket
+  - name: Build AI
+    ats: ashby
+    board: build-ai
+  - name: Particle41
+    ats: greenhouse
+    board: particle41llc
+  # TODO: ATS/slug unconfirmed — verify before enabling:
+  #   PostHog, Supabase, Grafana Labs
+  # - name: PostHog
+  #   ats: <verify>
+  #   board: <verify>
+  # - name: Supabase
+  #   ats: <verify>
+  #   board: <verify>
+  # - name: Grafana Labs
+  #   ats: <verify>
+  #   board: <verify>

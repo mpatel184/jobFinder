@@ -1,12 +1,13 @@
 import json
 import os
+import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
 import httpx
 import yaml
 
-from src import matcher, notifier, scorer
+from src import main, matcher, notifier, scorer
 from src.fetchers import phenom
 from src.models import Job
 
@@ -257,6 +258,30 @@ class PhenomFetcherTests(unittest.TestCase):
             j.url,
             "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers/job/Pune-India/SWE_R-999/apply",
         )
+
+
+class MainCliTests(unittest.TestCase):
+    def test_mark_seen_marks_all_jobs_and_skips_scoring_and_email(self):
+        jobs = [_make_job(id="TestCo:1"), _make_job(id="TestCo:2")]
+        with patch.object(main, "load_dotenv"), \
+             patch.object(main, "load_yaml",
+                          side_effect=[{"companies": [{"name": "TestCo", "ats": "ashby", "board": "x"}]},
+                                       {"title_include": [], "title_exclude": [], "locations": []}]), \
+             patch.object(main.store, "connect", return_value=MagicMock()), \
+             patch.object(main.store, "seen_ids", return_value={"TestCo:1"}), \
+             patch.object(main.store, "mark_seen") as mark_seen, \
+             patch.object(main.store, "filter_new") as filter_new, \
+             patch.dict(main.FETCHERS, {"ashby": lambda cfg: jobs}), \
+             patch.object(main.scorer, "score_all") as score_all, \
+             patch.object(main.notifier, "send_digest") as send_digest, \
+             patch.object(sys, "argv", ["src.main", "--mark-seen"]):
+            main.main()
+
+        marked = mark_seen.call_args[0][1]
+        self.assertEqual([j.id for j in marked], ["TestCo:1", "TestCo:2"])
+        filter_new.assert_not_called()
+        score_all.assert_not_called()
+        send_digest.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -31,8 +31,12 @@ def load_yaml(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dry-run", action="store_true",
-                    help="print matches; send no email and save nothing")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true",
+                      help="print matches; send no email and save nothing")
+    mode.add_argument("--mark-seen", action="store_true",
+                      help="mark all currently open postings as seen and exit "
+                           "(no scoring, no email)")
     ap.add_argument("--no-ai", action="store_true",
                     help="skip AI scoring (keyword filter only)")
     args = ap.parse_args()
@@ -60,6 +64,13 @@ def main():
             print(msg)
             if jobs:
                 all_jobs += jobs
+
+    if args.mark_seen:
+        new_count = sum(1 for j in all_jobs if j.id not in seen)
+        store.mark_seen(conn, all_jobs)
+        print(f"\nMarked {new_count} new posting(s) as seen "
+              f"({len(all_jobs)} current total); no scoring, no email.")
+        return
 
     new_jobs = store.filter_new(conn, all_jobs)
     candidates = [j for j in new_jobs if matcher.passes(j, filters)]

@@ -134,4 +134,4 @@ location_exclude:
   - berlin
   - paris
 
-max_years_required: 3
+max_years_required: 2
