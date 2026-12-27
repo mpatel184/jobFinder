@@ -135,3 +135,9 @@ location_exclude:
   - paris
 
 max_years_required: 2
+
+scoring_weights:
+  skills: 45
+  experience: 35
+  role: 10
+  location: 10

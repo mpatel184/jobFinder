@@ -81,7 +81,8 @@ def main():
         with open("config/profile.json") as f:
             profile = json.load(f)
         candidates, deferred = scorer.score_all(
-            candidates, profile, max_years=filters.get("max_years_required", 2))
+            candidates, profile, max_years=filters.get("max_years_required", 2),
+            weights=filters.get("scoring_weights"))
 
     min_score = int(os.environ.get("MIN_SCORE", "65"))
     if args.no_ai:

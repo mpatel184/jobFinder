@@ -9,6 +9,8 @@ import httpx
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 RETRY_STATUS = {429, 500, 502, 503, 504}
 MAX_JD_CHARS = 30_000  # guard against huge pages; normal JDs are 3-10k
+MAX_SCORES = {"skills": 40, "experience": 30, "role": 20, "location": 10}
+DEFAULT_WEIGHTS = {"skills": 40, "experience": 40, "role": 10, "location": 10}
 
 # ---------------------------------------------------------------------------
 # Rubric prompt
@@ -175,6 +177,21 @@ def _clamp(val, lo: int, hi: int) -> int:
         return lo
 
 
+def _weighted_total(job, weights: dict | None = None) -> int:
+    w = weights or DEFAULT_WEIGHTS
+    vals = {k: max(0.0, float(w.get(k, DEFAULT_WEIGHTS[k]))) for k in MAX_SCORES}
+    total_weight = sum(vals.values())
+    if total_weight <= 0:
+        return 0
+    raw = (
+        vals["skills"] * ((job.score_skills or 0) / MAX_SCORES["skills"])
+        + vals["experience"] * ((job.score_experience or 0) / MAX_SCORES["experience"])
+        + vals["role"] * ((job.score_role or 0) / MAX_SCORES["role"])
+        + vals["location"] * ((job.score_location or 0) / MAX_SCORES["location"])
+    )
+    return round(100 * raw / total_weight)
+
+
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
@@ -186,6 +203,7 @@ def score_all(
     delay: float | None = None,
     max_years: int = 2,
     max_seconds: float | None = None,
+    weights: dict | None = None,
 ):
     """Returns (scored_jobs, deferred_jobs).
 
@@ -266,14 +284,14 @@ def score_all(
             j.gaps              = str(res.get("gaps", "")).strip()
 
             # --- sum in Python, not in the prompt ---
-            j.score = j.score_skills + j.score_experience + j.score_role + j.score_location
+            j.score = _weighted_total(j, weights)
 
             # --- hard rules applied in code, not delegated to the LLM ---
             yrs = res.get("min_years")
             if isinstance(yrs, (int, float)) and yrs > max_years:
                 # Cap experience sub-score at 0 and recompute total
                 j.score_experience = 0
-                j.score = j.score_skills + j.score_experience + j.score_role + j.score_location
+                j.score = _weighted_total(j, weights)
                 gap_note = f"Requires {int(yrs)}+ yrs experience (limit {max_years})"
                 j.gaps = gap_note if not j.gaps else f"{gap_note}; {j.gaps}"
 

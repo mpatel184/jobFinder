@@ -65,6 +65,37 @@ class MatcherLocationTests(unittest.TestCase):
 
 
 class ScorerRetryAndLeakTests(unittest.TestCase):
+    def test_weighted_total_defaults_and_custom_weights(self):
+        strong_role = _make_job(
+            score_skills=20,
+            score_experience=15,
+            score_role=20,
+            score_location=10,
+        )
+        self.assertEqual(scorer._weighted_total(strong_role), 65)
+        self.assertEqual(
+            scorer._weighted_total(
+                strong_role,
+                {"skills": 45, "experience": 35, "role": 10, "location": 10},
+            ),
+            60,
+        )
+
+        strong_skills = _make_job(
+            score_skills=40,
+            score_experience=0,
+            score_role=0,
+            score_location=0,
+        )
+        self.assertEqual(scorer._weighted_total(strong_skills), 40)
+        self.assertEqual(
+            scorer._weighted_total(
+                strong_skills,
+                {"skills": 50, "experience": 30, "role": 10, "location": 10},
+            ),
+            50,
+        )
+
     def _ok_response(self, payload: dict) -> MagicMock:
         resp = MagicMock()
         resp.status_code = 200
