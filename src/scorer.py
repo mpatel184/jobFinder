@@ -10,7 +10,7 @@ ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:gene
 RETRY_STATUS = {429, 500, 502, 503, 504}
 MAX_JD_CHARS = 30_000  # guard against huge pages; normal JDs are 3-10k
 MAX_SCORES = {"skills": 40, "experience": 30, "role": 20, "location": 10}
-DEFAULT_WEIGHTS = {"skills": 40, "experience": 40, "role": 10, "location": 10}
+DEFAULT_WEIGHTS = {"skills": 40, "experience": 30, "role": 20, "location": 10}
 
 # ---------------------------------------------------------------------------
 # Rubric prompt
@@ -73,9 +73,9 @@ role (0-20)
    0 → primarily security, QA/testing, IT-ops, network, hardware, sales-engineering, or non-technical
 
 location (0-10)
-  10 → explicitly in one of the candidate's target locations, or remote-friendly
-   5 → may be eligible but unclear
-   0 → restricted to another country or region
+  10 → explicitly in India (country or Indian city), or remote explicitly open to India
+   5 → location unclear, but no country restriction stated
+   0 → requires being located in another country/region, or job text conflicts with the listed location
 
 Rules
 ─────
@@ -297,6 +297,10 @@ def score_all(
 
             if j.score_role == 0:
                 # Role type is wrong; cap entire score at 29 (not a fit threshold)
+                j.score = min(j.score, 29)
+
+            if j.score_location == 0:
+                # Location is outside India/incompatible; cap below the match threshold
                 j.score = min(j.score, 29)
 
             fails = 0

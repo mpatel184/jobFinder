@@ -68,6 +68,10 @@ title_exclude:
   - sales engineer
   - pre-sales
 
+# When true, only postings that explicitly list India (or an Indian city) pass.
+# Generic "Remote", "APAC", "Anywhere", and foreign-remote postings are rejected.
+strict_location: true
+
 locations:
   - india
   - bengaluru

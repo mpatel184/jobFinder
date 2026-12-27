@@ -88,14 +88,12 @@ companies:
   - name: Particle41
     ats: greenhouse
     board: particle41llc
-  # TODO: ATS/slug unconfirmed — verify before enabling:
-  #   PostHog, Supabase, Grafana Labs
-  # - name: PostHog
-  #   ats: <verify>
-  #   board: <verify>
-  # - name: Supabase
-  #   ats: <verify>
-  #   board: <verify>
-  # - name: Grafana Labs
-  #   ats: <verify>
-  #   board: <verify>
+  - name: PostHog
+    ats: ashby
+    board: posthog
+  - name: Supabase
+    ats: ashby
+    board: supabase
+  - name: Grafana Labs
+    ats: greenhouse
+    board: grafanalabs

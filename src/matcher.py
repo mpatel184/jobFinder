@@ -39,11 +39,15 @@ _US_STATE = re.compile(
 )
 
 
-def _location_passes(location: str, f: dict) -> bool:
-    if not location:
-        return True
+def _location_passes(location: str, f: dict, title: str = "") -> bool:
     locs = f.get("locations", [])
     india_locs = [loc for loc in locs if loc.lower() != "remote"]
+    if f.get("strict_location"):
+        if not india_locs:
+            return False
+        return _has(f"{title} {location}", india_locs)
+    if not location:
+        return True
     if india_locs and _has(location, india_locs):
         return True
     excludes = f.get("location_exclude", [])
@@ -60,7 +64,7 @@ def passes_header(title: str, location: str, f: dict) -> bool:
         return False
     if not _has(title, f["title_include"]):
         return False
-    if not _location_passes(location, f):
+    if not _location_passes(location, f, title):
         return False
     return True
 

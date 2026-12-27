@@ -44,6 +44,13 @@ class MatcherLocationTests(unittest.TestCase):
             "Remote - Canada",
             "Remote - EMEA",
             "Remote, California",
+            "Argentina - Remote",
+            "Remote, Global",
+            "Remote, APAC",
+            "Remote",
+            "APAC",
+            "Anywhere",
+            "",
         ]
         for loc in rejected:
             job = _make_job(location=loc)
@@ -56,15 +63,44 @@ class MatcherLocationTests(unittest.TestCase):
             "Hyderabad",
             "Remote, India",
             "India (Remote)",
-            "Remote",
+            "Remote - India",
+            "Remote India",
             "Remote, WA, US; Pune, India",
         ]
         for loc in allowed:
             job = _make_job(location=loc)
             self.assertTrue(matcher.passes(job, self.filters), f"Expected allow for {loc!r}")
 
+    def test_allows_generic_location_when_title_explicitly_says_india(self):
+        job = _make_job(title="Backend Software Engineer - India", location="Remote")
+        self.assertTrue(matcher.passes(job, self.filters))
+        job = _make_job(title="Backend Software Engineer", location="Remote")
+        self.assertFalse(matcher.passes(job, self.filters))
+
+    def test_non_strict_mode_still_allows_generic_remote(self):
+        filters = {**self.filters, "strict_location": False}
+        self.assertTrue(matcher._location_passes("Remote", filters))
+        self.assertTrue(matcher._location_passes("Argentina - Remote", filters))
+
 
 class ScorerRetryAndLeakTests(unittest.TestCase):
+    def test_zero_location_score_caps_total_below_threshold(self):
+        job = _make_job()
+        payload = {
+            "skills": 40, "skills_reason": "ok",
+            "experience": 30, "experience_reason": "ok",
+            "role": 20, "role_reason": "ok",
+            "location": 0, "location_reason": "outside India",
+            "gaps": "", "min_years": 1,
+        }
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake", "GEMINI_MODEL": "gemini-3.1-flash-lite"}), \
+             patch("src.scorer._call", return_value=(payload, "gemini-3.1-flash-lite")), \
+             patch("src.scorer.time.sleep"):
+            scored, deferred = scorer.score_all([job], profile={}, delay=0)
+        self.assertEqual(len(scored), 1)
+        self.assertEqual(deferred, [])
+        self.assertLessEqual(scored[0].score, 29)
+
     def test_weighted_total_defaults_and_custom_weights(self):
         strong_role = _make_job(
             score_skills=20,
